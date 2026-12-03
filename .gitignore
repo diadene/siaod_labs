@@ -243,5 +243,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+/lectures/Моя теория/Лекция 1. Сложность алгоритмов.md
 /lectures/Моя теория/
 /M2-sorting/test.py
