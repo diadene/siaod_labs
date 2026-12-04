@@ -14,6 +14,8 @@ import argparse
 import random
 import statistics
 import time
+from unicodedata import digit
+
 
 # ---------------------------------------------------------------------------
 # 1. Сортировки (реализуются вручную; sorted() используется только как эталон)
@@ -22,42 +24,99 @@ import time
 
 def merge(left: list, right: list, key) -> list:
     """Стабильное слияние двух отсортированных списков в новый список.
-
     Стабильность: при равенстве ключей элемент из left идёт раньше.
-    Ожидаемая сложность: TODO (обосновать в отчёте).
+    Ожидаемая сложность: O(m), где m = длина списка, количество сравнений = m - 1. TODO (обосновать в отчёте).
     """
+    i = j = 0
+    n_a = len(left)
+    n_b = len(right)
+    merged = []
+
+    while i < n_a and j < n_b:
+        if key(left[i]) <= key(right[j]):
+            merged.append(left[i])
+            i += 1
+        else:
+            merged.append(right[j])
+            j += 1
+
+    merged += left[i:] + right[j:]
+    return merged
+
     # TODO: два индекса, сравнение key(left[i]) <= key(right[j])
-    raise NotImplementedError
 
 
 def merge_sort(a: list, key=lambda x: x) -> list:
-    """MergeSort: возвращает новый отсортированный список. Ожидаемая сложность: TODO."""
+    """MergeSort: возвращает новый отсортированный список. Ожидаемая сложность: O(n log n), где n - сложность разбиения массива на подмассивы,
+    log n - сложность слияния массивов."""
+
+    n = len(a)
+    pivot = n // 2
+
+    left = a[:pivot]
+    right = a[pivot:]
+
+    if len(right) > 1:
+        right = merge_sort(right)
+    if len(left) > 1:
+        left = merge_sort(left)
+    return merge(left, right, key)
+
     # TODO: рекурсивное деление пополам + merge()
-    raise NotImplementedError
 
 
 def counting_sort(a: list[int], key_max: int) -> list[int]:
     """Устойчивая сортировка подсчётом: ключи — целые из диапазона [0, key_max].
 
     Схема: массив счётчиков -> префиксные суммы -> расстановка с конца.
-    Ожидаемые время и память: TODO — выразить через n и k = key_max + 1;
-    ограничение диапазона ключей обсудить в отчёте.
-    """
+    Ожидаемые время и память: O(n + k), TODO — выразить через n и k = key_max + 1;
+    ограничение диапазона ключей обсудить в отчёте."""
     # TODO: реализовать; проход расстановки — с конца массива (иначе теряется устойчивость)
-    raise NotImplementedError
 
+    if not a:
+        return []
+
+    k = key_max + 1
+    count = [0] * k
+
+    for x in a:
+        count[x] += 1
+
+    for i in range(1, k):
+        count[i] += count[i - 1]
+
+    out = [0] * len(a)
+    for x in reversed(a):
+        count[x] -= 1
+        out[count[x]] = x
+
+    return out
 
 def radix_sort_lsd(a: list[int]) -> list[int]:
     """RadixSort LSD по десятичным разрядам, неотрицательные целые.
 
     Поверх устойчивой поразрядной counting-сортировки: от младшего разряда
     к старшему. Ожидаемая сложность: TODO — выразить через n и число разрядов d.
+
+    # Сложность: О(d * (n + k)),
+    # где d - количество разрядов
+    # n - количество элементов
+    # k - количество значений
+
     """
     # TODO: цикл по разрядам (exp = 1, 10, 100, ...) с устойчивой сортировкой
     # по цифре (a[i] // exp) % 10; объяснить, почему без устойчивости
     # внутреннего прохода алгоритм неверен
-    raise NotImplementedError
 
+    if a == [] or a is None: return []
+    if a == [0]: return [0]
+
+    exp = 1
+
+    while max(a) // exp > 0:
+        out = counting_sort(a, exp)
+        exp *= 10
+    return out
 
 def sift_down(a: list[int], i: int, n: int) -> None:
     """Просейка вниз элемента i в куче a[0:n] (max-heap), на месте."""
@@ -77,8 +136,29 @@ def heap_sort(a: list[int]) -> None:
 
 def quick_sort(a: list[int]) -> list[int]:
     """QuickSort с рандомизацией опорного элемента — перенести из своей ЛР 3."""
-    # TODO: скопировать собственную реализацию из ЛР 3 (КИМ-03)
-    raise NotImplementedError
+
+    if len(a) <= 1: return a
+
+    copy_a = a.copy()
+
+    rng = random.Random()
+
+    pivot = copy_a[rng.randrange(0, len(copy_a))]
+
+    left = []
+    right = []
+    eq = []
+
+    for i in copy_a:
+        if i < pivot:
+            left.append(i)
+        if i > pivot:
+            right.append(i)
+        if i == pivot:
+            eq.append(i)
+
+    copy_a = quick_sort(left) + eq + quick_sort(right)
+    return copy_a
 
 
 # ---------------------------------------------------------------------------
