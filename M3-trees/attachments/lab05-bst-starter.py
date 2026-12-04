@@ -16,7 +16,7 @@ import random
 import statistics
 import time
 from collections import deque
-
+import matplotlib.pyplot as plt
 # ---------------------------------------------------------------------------
 # 1. Бинарное дерево поиска (реализуется вручную, без сторонних библиотек)
 # ---------------------------------------------------------------------------
@@ -46,13 +46,43 @@ class BST:
 
     def insert(self, key: int) -> None:
         """Вставка ключа; повторная вставка существующего ключа игнорируется."""
-        # TODO: спуск от корня до свободной позиции с сохранением инварианта
-        raise NotImplementedError
+
+        if self.root is None:
+            self.root = Node(key)
+            return
+
+        current = self.root
+
+        while True:
+            if key < current.key:
+                if current.left is None:
+                    current.left = Node(key)
+                    return
+                current = current.left
+            elif key > current.key:
+                if current.right is None:
+                    current.right = Node(key)
+                    return
+
+                current = current.right
+            else:
+                return
 
     def search(self, key: int) -> bool:
         """Возвращает True, если ключ есть в дереве."""
-        # TODO: спуск от корня со сравнением ключей
-        raise NotImplementedError
+        current = self.root
+
+        while current is not None:
+            if key == current.key:
+                return True
+
+            elif key < current.key:
+                current = current.left
+
+            else:
+                current = current.right
+
+        return False
 
     def delete(self, key: int) -> None:
         """Удаление ключа. Обработать три случая:
@@ -63,30 +93,106 @@ class BST:
            поддерева) и удалить преемника из правого поддерева.
         Отсутствующий ключ игнорируется.
         """
-        # TODO: реализовать все три случая
-        raise NotImplementedError
+
+        def delete_node(node: Node | None, key: int) -> Node | None:
+            if node is None:
+                return None
+
+            if key < node.key:
+                node.left = delete_node(node.left, key)
+
+            elif key > node.key:
+                node.right = delete_node(node.right, key)
+
+            else:
+                if node.left is None and node.right is None:
+                    return None
+                if node.left is None:
+                    return node.right
+
+                if node.right is None:
+                    return node.left
+                successor = node.right
+
+                while successor.left is not None:
+                    successor = successor.left
+                node.key = successor.key
+                node.right = delete_node(node.right, successor.key)
+
+            return node
+
+        self.root = delete_node(self.root, key)
 
     # -- Обходы --------------------------------------------------------------
 
     def in_order(self) -> list[int]:
         """Симметричный обход (лево — узел — право): рекурсивно."""
-        # TODO: для корректного BST результат — возрастающая последовательность
-        raise NotImplementedError
+        result = []
+
+        def traverse(node: Node | None) -> None:
+            if node is None:
+                return
+
+            traverse(node.left)
+            result.append(node.key)
+            traverse(node.right)
+
+        traverse(self.root)
+
+        return result
 
     def pre_order(self) -> list[int]:
         """Прямой обход (узел — лево — право): рекурсивно."""
-        # TODO
-        raise NotImplementedError
+
+        result = []
+
+        def traverse(node: Node | None) -> None:
+            if node is None:
+                return
+
+            result.append(node.key)
+            traverse(node.left)
+            traverse(node.right)
+
+        traverse(self.root)
+
+        return result
 
     def post_order(self) -> list[int]:
         """Обратный обход (лево — право — узел): рекурсивно."""
-        # TODO
-        raise NotImplementedError
+        result = []
+
+        def traverse(node: Node | None) -> None:
+            if node is None:
+                return
+
+            traverse(node.left)
+            traverse(node.right)
+            result.append(node.key)
+
+        traverse(self.root)
+
+        return result
 
     def level_order(self) -> list[int]:
         """Обход в ширину по уровням: итеративно через очередь (deque)."""
-        # TODO: использовать collections.deque, без рекурсии
-        raise NotImplementedError
+        if self.root is None:
+            return []
+
+        result = []
+        queue = deque([self.root])
+
+        while queue:
+            node = queue.popleft()
+            result.append(node.key)
+
+            if node.left is not None:
+                queue.append(node.left)
+
+            if node.right is not None:
+                queue.append(node.right)
+
+        return result
 
     # -- Характеристики дерева ----------------------------------------------
 
@@ -95,13 +201,28 @@ class BST:
 
         Пустое дерево имеет высоту -1, дерево из одного узла — 0.
         """
-        # TODO
-        raise NotImplementedError
+
+        def calculate_height(node: Node | None) -> int:
+            if node is None:
+                return -1
+
+            left_height = calculate_height(node.left)
+            right_height = calculate_height(node.right)
+
+            return 1 + max(left_height, right_height)
+
+        return calculate_height(self.root)
 
     def size(self) -> int:
         """Число узлов в дереве."""
-        # TODO
-        raise NotImplementedError
+
+        def count_nodes(node: Node | None) -> int:
+            if node is None:
+                return 0
+
+            return 1 + count_nodes(node.left) + count_nodes(node.right)
+
+        return count_nodes(self.root)
 
 
 # ---------------------------------------------------------------------------
@@ -185,26 +306,76 @@ def bench(fn) -> float:
 
 
 def run_benchmarks(seed: int) -> None:
-    """Сравнение времени QUERIES поисков в BST и в списке (оператор in)."""
+    """Сравнение времени QUERIES поисков в BST и в списке."""
+
+    ns = []
+    heights = []
+    bst_times = []
+    list_times = []
+
     rng = random.Random(seed)
+
     print(f"{'n':>8} {'h(BST)':>7} {'t_bst, c':>10} {'t_list, c':>10}")
+
     for n in SIZES:
-        keys = rng.sample(range(10 * n), n)   # случайные ключи без повторов
+        # Генерируем случайные ключи и запросы
+        keys = rng.sample(range(10 * n), n)
         queries = [rng.randint(0, 10 * n) for _ in range(QUERIES)]
+
+        # Создаём и заполняем дерево
         tree = BST()
         for k in keys:
             tree.insert(k)
 
+        # Поиск в BST
         def search_bst() -> None:
             for q in queries:
                 tree.search(q)
 
+        # Поиск в списке
         def search_list() -> None:
             for q in queries:
-                q in keys  # линейный поиск для сравнения
+                q in keys
+
+        # Измеряем время выполнения
+        t_bst = bench(search_bst)
+        t_list = bench(search_list)
+
+        # Сохраняем результаты
+        ns.append(n)
+        heights.append(tree.height())
+        bst_times.append(t_bst)
+        list_times.append(t_list)
 
         print(f"{n:>8} {tree.height():>7} "
-              f"{bench(search_bst):>10.6f} {bench(search_list):>10.6f}")
+              f"{t_bst:>10.6f} {t_list:>10.6f}")
+
+    # График 1: сравнение времени поиска BST и списка
+    plt.figure()
+    plt.plot(ns, bst_times, marker="o", label="BST")
+    plt.plot(ns, list_times, marker="o", label="List")
+    plt.xlabel("Количество элементов (n)")
+    plt.ylabel("Время поиска (сек)")
+    plt.title("Зависимость времени поиска от размера структуры")
+    plt.legend()
+    plt.grid()
+    plt.savefig("search_comparison.png")
+    plt.close()
+
+    # График 2: зависимость времени поиска BST от высоты дерева
+    plt.figure()
+    plt.plot(heights, bst_times, marker="o")
+    plt.xlabel("Высота дерева (h)")
+    plt.ylabel("Время поиска (сек)")
+    plt.title("Зависимость времени поиска BST от высоты")
+    plt.grid()
+    plt.savefig("bst_height.png")
+    plt.close()
+
+    print("\nГрафики сохранены:")
+    print("search_comparison.png")
+    print("bst_height.png")
+
     # TODO: оформить результаты таблицей/графиком в отчёте;
     # TODO: сопоставить рост t_bst с высотой дерева, а t_list — с n;
     # TODO: в отчёте объяснить деградацию BST на упорядоченных ключах
