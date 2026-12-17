@@ -19,48 +19,42 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import random
 import statistics
 import time
+from pathlib import Path
+
+import matplotlib.pyplot as plt
 
 # ---------------------------------------------------------------------------
 # 1. Алгоритмы поиска подстрок (реализуются вручную, без re и str.find
 #    в основной части; str.find используется только в эталоне для сверки)
 # ---------------------------------------------------------------------------
 
-def contract(text: str = None, pattern: str = None) -> bool:
-    if text is None or pattern is None:
-        return True
-    if (len(pattern) > len(text)):
-        return True
-    if len(pattern) == 0 or len(text) == 0:
-        return True
-    return False
-
 
 def naive_search(text: str, pattern: str) -> tuple[list[int], int]:
-    """Наивный поиск со сдвигом на одну позицию. Ожидаемая сложность: O ((n - m + 1) * m)
+    """Наивный поиск со сдвигом на одну позицию. Ожидаемая сложность: O(n*m).
 
     Эталон для сверки остальных алгоритмов: прост настолько, что в его
     корректности легко убедиться. Считайте каждое сравнение символов.
     """
-    if contract(text, pattern):
-        return ([], 0)
-
-    n, m = len(text), len(pattern)
-    occ = []
+    # TODO: двойной цикл; прерывать внутренний цикл при первом несовпадении
+    if not pattern or len(pattern) > len(text):
+        return [], 0
+    occurrences = []
     comparisons = 0
-    for s in range(n - m + 1):
+    for start in range(len(text) - len(pattern) + 1):
         j = 0
-        while j < m:
+        while j < len(pattern):
             comparisons += 1
-            if text[s + j] == pattern[j]:
-                j += 1
-            else:
+            if text[start + j] != pattern[j]:
                 break
-        if j == m:
-            occ.append(s)
-    return occ, comparisons
+            j += 1
+        if j == len(pattern):
+            occurrences.append(start)
+    return occurrences, comparisons
+
 
 def prefix_function(pattern: str) -> list[int]:
     """Префикс-функция шаблона: pi[i] — длина наибольшего собственного
@@ -68,46 +62,43 @@ def prefix_function(pattern: str) -> list[int]:
 
     Ожидаемая сложность построения: O(m) (обосновать в отчёте).
     """
-    m = len(pattern)
-    pi = [0] * m
-    k = 0
-    for i in range(1, m):
-        while k > 0 and pattern[i] != pattern[k]:
-            k = pi[k - 1]
-        if pattern[i] == pattern[k]:
-            k += 1
-        pi[i] = k
+    # TODO: реализовать за линейное время (переходы по pi при несовпадении)
+    pi = [0] * len(pattern)
+    j = 0
+    for i in range(1, len(pattern)):
+        while j > 0 and pattern[i] != pattern[j]:
+            j = pi[j - 1]
+        if pattern[i] == pattern[j]:
+            j += 1
+        pi[i] = j
     return pi
 
 
 def kmp_search(text: str, pattern: str) -> tuple[list[int], int]:
-    """Поиск Кнута–Морриса–Пратта. Ожидаемая сложность: O(n + m).
+    """Поиск Кнута–Морриса–Пратта. Ожидаемая сложность: O(n+m).
 
     После найденного вхождения продолжайте по префикс-функции —
     перекрывающиеся вхождения не должны теряться.
     """
-    if contract(text, pattern):
-        return ([], 0)
-
-    m = len(pattern)
+    # TODO: использовать prefix_function; считать сравнения символов
+    if not pattern or len(pattern) > len(text):
+        return [], 0
     pi = prefix_function(pattern)
-    occ, k = [], 0
+    occurrences = []
     comparisons = 0
-    for i in range(len(text)):
-        while k > 0:
+    j = 0
+    for i, char in enumerate(text):
+        while j > 0 and char != pattern[j]:
             comparisons += 1
-            if text[i] != pattern[k]:
-                k = pi[k - 1]
-            else:
-                break
-        if k == 0:
+            j = pi[j - 1]
+        if char == pattern[j]:
             comparisons += 1
-        if text[i] == pattern[k]:
-            k += 1
-        if k == m:
-            occ.append(i - m + 1)
-            k = pi[k - 1]
-    return occ, comparisons
+            j += 1
+        if j == len(pattern):
+            occurrences.append(i - len(pattern) + 1)
+            j = pi[j - 1]
+    return occurrences, comparisons
+
 
 def rabin_karp_search(text: str, pattern: str,
                       base: int = 256, mod: int = 1_000_000_007) -> tuple[list[int], int]:
@@ -116,40 +107,51 @@ def rabin_karp_search(text: str, pattern: str,
     Хеш окна пересчитывается за O(1) при сдвиге на один символ.
     При совпадении хешей ОБЯЗАТЕЛЬНА посимвольная проверка окна:
     равенство хешей не гарантирует равенства строк (коллизии).
-    Ожидаемая сложность: Средний: O (n + m); Худший: O(nm).
+    Ожидаемая сложность: O(n+m) в среднем; O(n*m) в худшем случае
+    (при массовых коллизиях хешей).
     """
-    if contract(text, pattern):
-        return ([], 0)
-
+    # TODO: хеш шаблона и первого окна; скользящий пересчёт; проверка окна
     n, m = len(text), len(pattern)
-    high = pow(base, m - 1, mod)
-    hp = ht = 0
-    for j in range(m):
-        hp = (hp * base + ord(pattern[j])) % mod
-        ht = (ht * base + ord(text[j])) % mod
-    occ = []
+    if not pattern or m > n:
+        return [], 0
+
+    pattern_hash = 0
+    window_hash = 0
+    high_power = pow(base, m - 1, mod)
+    for i in range(m):
+        pattern_hash = (pattern_hash * base + ord(pattern[i])) % mod
+        window_hash = (window_hash * base + ord(text[i])) % mod
+
+    occurrences = []
     comparisons = 0
-    for s in range(n - m + 1):
-        if hp == ht:
-            j = 0
-            while j < m:
+    for start in range(n - m + 1):
+        if pattern_hash == window_hash:
+            matched = True
+            for j in range(m):
                 comparisons += 1
-                if text[s + j] == pattern[j]:
-                    j += 1
-                else:
+                if text[start + j] != pattern[j]:
+                    matched = False
                     break
-            if j == m:
-                occ.append(s)
-        if s < n - m:
-            ht = ((ht - ord(text[s]) * high) * base
-                  + ord(text[s + m])) % mod
-    return occ, comparisons
+            if matched:
+                occurrences.append(start)
+
+        if start < n - m:
+            window_hash = (
+                (window_hash - ord(text[start]) * high_power) * base
+                + ord(text[start + m])
+            ) % mod
+    return occurrences, comparisons
+
+
 def bad_char_table(pattern: str) -> dict[str, int]:
     """Таблица плохого символа: для каждого символа шаблона — индекс его
     последнего вхождения в pattern. Используется Бойером–Муром для сдвига.
     """
-
-    return {c: i for i, c in enumerate(pattern)}
+    # TODO: один проход по шаблону
+    table = {}
+    for index, char in enumerate(pattern):
+        table[char] = index
+    return table
 
 
 def boyer_moore_search(text: str, pattern: str) -> tuple[list[int], int]:
@@ -158,30 +160,60 @@ def boyer_moore_search(text: str, pattern: str) -> tuple[list[int], int]:
 
     Эвристика хорошего суффикса — дополнительное требование уровня «10»
     рубрики; добавьте её отдельной таблицей и берите максимум сдвигов.
-    Ожидаемая сложность: Средний: O(n / m); Худший: O(nm).
+    Ожидаемая сложность: O(n/m) в среднем (при достаточно длинном шаблоне);
+    O(n*m) в худшем случае.
     """
-    if contract(text, pattern):
-        return ([], 0)
-
+    # TODO: использовать bad_char_table; считать сравнения символов
     n, m = len(text), len(pattern)
-    last = bad_char_table(pattern)
-    occ, s = [], 0
+    if not pattern or m > n:
+        return [], 0
+
+    bad_char = bad_char_table(pattern)
+
+    # --- Эвристика хорошего суффикса (встроена в основную функцию) ---
+    # shift[s] — минимальный сдвиг шаблона вправо, при котором суффикс
+    # шаблона длины s (уже совпавший с текстом) снова сопоставим с текстом.
+    # Строится за O(m) по границам шаблона (border_pos) — аналог префикс-
+    # функции, но для суффиксов.
+    shift = [0] * (m + 1)
+    border_pos = [0] * (m + 1)
+    i, j = m, m + 1
+    border_pos[i] = j
+    while i > 0:
+        while j <= m and pattern[i - 1] != pattern[j - 1]:
+            if shift[j] == 0:
+                shift[j] = j - i
+            j = border_pos[j]
+        i -= 1
+        j -= 1
+        border_pos[i] = j
+    j = border_pos[0]
+    for i in range(m + 1):
+        if shift[i] == 0:
+            shift[i] = j
+        if i == j:
+            j = border_pos[j]
+
+    occurrences = []
     comparisons = 0
-    while s <= n - m:
-        j = m - 1
-        while j >= 0:
+    pos = 0
+    while pos <= n - m:
+        k = m - 1
+        while k >= 0:
             comparisons += 1
-            if text[s + j] == pattern[j]:
-                j -= 1
-            else:
+            if pattern[k] != text[pos + k]:
                 break
-        if j < 0:
-            occ.append(s)
-            s += 1
+            k -= 1
+        if k < 0:
+            occurrences.append(pos)
+            pos += shift[0]
         else:
-            c = text[s + j]
-            s += max(1, j - last.get(c, -1))
-    return occ, comparisons
+            bad_shift = k - bad_char.get(text[pos + k], -1)
+            suffix_shift = shift[k + 1]
+            pos += max(1, bad_shift, suffix_shift)
+    return occurrences, comparisons
+
+
 # ---------------------------------------------------------------------------
 # 2. Репрезентативные тесты и инварианты (шаги 1–3 методики верификации)
 # ---------------------------------------------------------------------------
@@ -285,7 +317,7 @@ def plant_pattern(rng: random.Random, text: str, pattern: str, count: int) -> st
 
 def bench(search, text: str, pattern: str) -> float:
     """Медиана времени выполнения search(text, pattern) по REPEATS запускам."""
-    search(text, pattern)  # прогрев — не учитывается
+    search(text, pattern)
     times = []
     for _ in range(REPEATS):
         t0 = time.perf_counter()
@@ -306,7 +338,7 @@ def run_benchmarks(seed: int) -> None:
         ("Рабин–Карп", rabin_karp_search),
         ("Бойер–Мур", boyer_moore_search),
     ]
-    results = []
+    rows = []
     for text_name, text in texts.items():
         for m in PATTERN_LENGTHS:
             # шаблон берём из самого текста (вхождение гарантировано)
@@ -318,41 +350,65 @@ def run_benchmarks(seed: int) -> None:
             for name, search in algorithms:
                 occurrences, comparisons = search(sample, pattern)
                 t = bench(search, sample, pattern)
-                results.append((text_name, m, name, len(occurrences), comparisons, t))
                 print(f"  {name:<12} вхождений = {len(occurrences):>5}  "
                       f"сравнений = {comparisons:>10}  t = {t:.6f} c")
+                rows.append({
+                    "text_type": text_name,
+                    "pattern_length": m,
+                    "algorithm": name,
+                    "occurrences": len(occurrences),
+                    "comparisons": comparisons,
+                    "time_seconds": t,
+                })
 
-    print("\nСводная таблица результатов:")
-    print(f"{'Тип текста':<22} | {'|P|':>4} | {'Алгоритм':<12} | {'Вхожд.':>6} | {'Сравнений':>10} | {'Время, с':>10}")
-    print("-" * 78)
-    for text_name, m, name, occ_cnt, comps, t in results:
-        print(f"{text_name:<22} | {m:>4} | {name:<12} | {occ_cnt:>6} | {comps:>10} | {t:>10.6f}")
+    # TODO: свести результаты в таблицы/графики (сравнения и время
+    #       в зависимости от длины шаблона и типа текста);
 
-    import matplotlib.pyplot as plt
+    out_dir = Path(__file__).resolve().parent
+    csv_path = out_dir / "benchmark_results.csv"
+    with csv_path.open("w", newline="", encoding="utf-8-sig") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
 
-    for metric_idx, metric_title, ylabel, filename in [
-        (4, "Число сравнений символов", "Сравнения", "benchmark_comparisons.png"),
-        (5, "Время выполнения", "Время, с", "benchmark_time.png"),
-    ]:
-        fig, axes = plt.subplots(1, len(texts), figsize=(12, 5))
-        for ax, text_name in zip(axes, texts.keys()):
-            for alg_name, _ in algorithms:
-                ys = [
-                    r[metric_idx]
-                    for r in results
-                    if r[0] == text_name and r[2] == alg_name
-                ]
-                ax.plot(PATTERN_LENGTHS, ys, marker="o", label=alg_name)
-            ax.set_title(text_name)
-            ax.set_xlabel("Длина шаблона |P|")
-            ax.set_ylabel(ylabel)
-            ax.set_xticks(PATTERN_LENGTHS)
-            ax.grid(True)
-            ax.legend()
-        fig.suptitle(metric_title)
-        fig.tight_layout()
-        fig.savefig(filename, dpi=150)
-        plt.close(fig)
+    graphs_dir = out_dir / "lab7_grapghs"
+    graphs_dir.mkdir(parents=True, exist_ok=True)
+    alg_names = ["наивный", "КМП", "Рабин–Карп", "Бойер–Мур"]
+    for text_type in texts:
+        subset = [r for r in rows if r["text_type"] == text_type]
+        for metric, ylabel, fname, title in [
+            ("comparisons", "Количество сравнений символов",
+             "comparisons", "Сравнение количества сравнений"),
+            ("time_seconds", "Время, с", "time",
+             "Сравнение времени выполнения"),
+        ]:
+            plt.figure(figsize=(10, 6))
+            for alg in alg_names:
+                pts = [r for r in subset if r["algorithm"] == alg]
+                plt.plot(
+                    [r["pattern_length"] for r in pts],
+                    [r[metric] for r in pts],
+                    marker="o", label=alg,
+                )
+            plt.xlabel("Длина шаблона, символов")
+            plt.ylabel(ylabel)
+            plt.title(f"{title}: {text_type}")
+            plt.xticks(PATTERN_LENGTHS)
+            plt.grid(True, alpha=0.3)
+            plt.legend()
+            plt.tight_layout()
+            suffix = "small" if "малый" in text_type else "natural"
+            plt.savefig(graphs_dir / f"{fname}_{suffix}.png", dpi=160)
+            plt.close()
+
+    print(f"\nCSV: {csv_path}")
+    print(f"Графики: {graphs_dir}")
+
+    # TODO: сопоставить наблюдения с теоретическими оценками и написать
+    #       отчёт о применимости: когда выбирать КМП, Рабина–Карпа,
+    #       Бойера–Мура (размер алфавита, длина шаблона, характер текста).
+
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
