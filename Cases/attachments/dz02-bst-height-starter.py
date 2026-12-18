@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import random
 import statistics
 import time
@@ -41,8 +42,24 @@ def insert_iter(root: Node | None, key: int) -> Node:
     Дубликаты игнорируются (ключи в эксперименте уникальны).
     """
     # TODO: спуститься от корня циклом до свободной позиции и подвесить узел
-    raise NotImplementedError
 
+    if root is None:
+        return Node(key)
+
+    curr = root
+    while True:
+        if key < curr.key:
+            if curr.left is None:
+                curr.left = Node(key)
+                return root
+            curr = curr.left
+        elif key > curr.key:
+            if curr.right is None:
+                curr.right = Node(key)
+                return root
+            curr = curr.right
+        else:
+            return root
 
 def build_bst(keys: list[int]) -> Node | None:
     """Строит BST последовательной итеративной вставкой ключей."""
@@ -63,33 +80,75 @@ def tree_height(root: Node | None) -> int:
     Пустое дерево: -1; один узел: 0. Реализовать итеративно
     (обход в ширину или в глубину с явным стеком/очередью).
     """
-    # TODO: реализовать итеративный обход с отслеживанием глубины
-    raise NotImplementedError
+    if root is None:
+        return -1
+
+    max_depth = 0
+    stack: list[tuple[Node, int]] = [(root, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if depth > max_depth:
+            max_depth = depth
+        if node.left is not None:
+            stack.append((node.left, depth + 1))
+        if node.right is not None:
+            stack.append((node.right, depth + 1))
+    return max_depth
 
 
 def sum_depths(root: Node | None) -> int:
     """Сумма глубин всех узлов (глубина корня — 0). Итеративно."""
-    # TODO: обойти дерево, накапливая глубину каждого узла
-    raise NotImplementedError
+    if root is None:
+        return 0
 
+    total = 0
+    stack: list[tuple[Node, int]] = [(root, 0)]
+    while stack:
+        node, depth = stack.pop()
+        total += depth
+        if node.left is not None:
+            stack.append((node.left, depth + 1))
+        if node.right is not None:
+            stack.append((node.right, depth + 1))
+    return total
 
 def count_nodes(root: Node | None) -> int:
     """Число узлов дерева. Итеративно."""
-    # TODO: реализовать подсчёт узлов
-    raise NotImplementedError
+    if root is None:
+        return 0
+
+    count = 0
+    stack: list[Node] = [root]
+    while stack:
+        node = stack.pop()
+        count += 1
+        if node.left is not None:
+            stack.append(node.left)
+        if node.right is not None:
+            stack.append(node.right)
+    return count
 
 
 def avg_depth(root: Node | None) -> float:
     """Средняя глубина узла: sum_depths / count_nodes (0.0 для пустого)."""
-    # TODO: выразить через sum_depths и count_nodes, обработать пустое дерево
-    raise NotImplementedError
-
+    total_nodes = count_nodes(root)
+    if total_nodes == 0:
+        return 0.0
+    return sum_depths(root) / total_nodes
 
 def inorder_keys(root: Node | None) -> list[int]:
     """Ключи in-order-обхода (итеративно, с явным стеком) — для верификации."""
-    # TODO: реализовать итеративный in-order
-    raise NotImplementedError
-
+    result: list[int] = []
+    stack: list[Node] = []
+    curr = root
+    while curr is not None or stack:
+        while curr is not None:
+            stack.append(curr)
+            curr = curr.left
+        curr = stack.pop()
+        result.append(curr.key)
+        curr = curr.right
+    return result
 
 # ---------------------------------------------------------------------------
 # 3. Верификация (шаги 1–3 методики docs/ai-verification.md)
@@ -162,27 +221,89 @@ def bench_search(root: Node | None, queries: list[int]) -> float:
         times.append(time.perf_counter() - t0)
     return statistics.median(times)
 
+def save_plots(
+    sizes: list[int],
+    h_rand: list[int],
+    d_rand: list[float],
+    h_ord: list[int],
+    d_ord: list[float],
+    out_path: str = "bst_height_experiment.png",
+) -> None:
+    """Сохраняет графики h(n) и средней глубины на фоне log2(n) и n."""
+    import matplotlib.pyplot as plt
+
+    log2_vals = [math.log2(n) for n in sizes]
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12, 5))
+
+    ax1.plot(sizes, h_rand, "o-", label="Случайный поток h(n)")
+    ax1.plot(sizes, h_ord, "s-", label="Упорядоченный поток h(n)")
+    ax1.plot(sizes, log2_vals, "--", label="log2(n)")
+    ax1.plot(sizes, sizes, ":", label="n")
+    ax1.set_title("Высота BST h(n)")
+    ax1.set_xlabel("Число узлов n")
+    ax1.set_ylabel("Высота (число рёбер)")
+    ax1.legend()
+    ax1.grid(True, alpha=0.3)
+
+    ax2.plot(sizes, d_rand, "o-", label="Случайный поток d_avg(n)")
+    ax2.plot(sizes, d_ord, "s-", label="Упорядоченный поток d_avg(n)")
+    ax2.plot(sizes, log2_vals, "--", label="log2(n)")
+    ax2.plot(sizes, sizes, ":", label="n")
+    ax2.set_title("Средняя глубина узла BST")
+    ax2.set_xlabel("Число узлов n")
+    ax2.set_ylabel("Средняя глубина")
+    ax2.legend()
+    ax2.grid(True, alpha=0.3)
+
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"Графики сохранены в {out_path}")
+
 
 def run_experiment(seed: int) -> None:
-    """Таблица: n, высота и средняя глубина для двух потоков, опорные величины."""
+    """Таблица замеров h, средней глубины и времени поиска + графики."""
     rng = random.Random(seed)
-    header = (f"{'n':>7} {'h_случ':>8} {'d_случ':>8} "
-              f"{'h_упор':>8} {'d_упор':>8} {'log2(n)':>8}")
+    header = (
+        f"{'n':>7} {'h_случ':>8} {'d_случ':>8} "
+        f"{'h_упор':>8} {'d_упор':>8} {'log2(n)':>8} "
+        f"{'t_случ,мс':>10} {'t_упор,мс':>10}"
+    )
     print(header)
-    import math
+
+    h_rand_list: list[int] = []
+    d_rand_list: list[float] = []
+    h_ord_list: list[int] = []
+    d_ord_list: list[float] = []
+
     for n in SIZES:
-        root_rand = build_bst(random_keys(n, rng))
-        root_ord = build_bst(ordered_keys(n))
-        print(f"{n:>7} {tree_height(root_rand):>8} "
-              f"{avg_depth(root_rand):>8.1f} {tree_height(root_ord):>8} "
-              f"{avg_depth(root_ord):>8.1f} {math.log2(n):>8.1f}")
-        # TODO: замерить bench_search для обоих деревьев на одинаковых
-        #       запросах и включить сравнение времени в отчёт
-    # TODO: построить графики h(n) для обоих потоков на фоне log2(n) и n
-    #       (matplotlib) и включить их в отчёт
-    # TODO: в отчёте объяснить деградацию операций до O(n), привести справку
-    #       об AVL (высота <= 1.44*log2(n), цена балансировки) и
-    #       вывод-рекомендацию о выборе структуры
+        keys_r = random_keys(n, rng)
+        keys_o = ordered_keys(n)
+        root_rand = build_bst(keys_r)
+        root_ord = build_bst(keys_o)
+
+        h_r = tree_height(root_rand)
+        d_r = avg_depth(root_rand)
+        h_o = tree_height(root_ord)
+        d_o = avg_depth(root_ord)
+
+        # Одинаковые поисковые запросы (смесь присутствующих и отсутствующих ключей)
+        queries = rng.sample(range(1, 10 * n + 1), min(500, n))
+        t_r_ms = bench_search(root_rand, queries) * 1000.0
+        t_o_ms = bench_search(root_ord, queries) * 1000.0
+
+        h_rand_list.append(h_r)
+        d_rand_list.append(d_r)
+        h_ord_list.append(h_o)
+        d_ord_list.append(d_o)
+
+        print(
+            f"{n:>7} {h_r:>8} {d_r:>8.1f} "
+            f"{h_o:>8} {d_o:>8.1f} {math.log2(n):>8.1f} "
+            f"{t_r_ms:>10.3f} {t_o_ms:>10.3f}"
+        )
+
+    save_plots(SIZES, h_rand_list, d_rand_list, h_ord_list, d_ord_list)
 
 
 def main() -> None:
